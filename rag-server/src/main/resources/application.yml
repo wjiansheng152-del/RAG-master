@@ -1,0 +1,87 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: rag-server
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+  datasource:
+    url: jdbc:mysql://localhost:3306/rag?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8
+    username: rag
+    password: rag
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/mysql
+    # 多数据源存在时，必须显式绑定 Flyway 到 MySQL，否则会误连 PostgreSQL 并执行 MySQL 脚本导致启动失败
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+    driver-class-name: ${spring.datasource.driver-class-name}
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: rag
+    password: rag
+
+# 第二数据源：PostgreSQL（向量 + 全文），Flyway 见 PostgresFlywayRunner
+app:
+  datasource:
+    postgres:
+      jdbc-url: jdbc:postgresql://localhost:5432/rag
+      username: rag
+      password: rag
+  minio:
+    endpoint: http://127.0.0.1:9000
+    access-key: minioadmin
+    secret-key: minioadmin
+    bucket: rag-bucket
+  jwt:
+    secret: "ChangeMeInProduction_Use256BitsSecretKeyChangeMe!!" # 至少 256 bit 用于 HS256；生产请用环境变量覆盖
+    access-minutes: 60
+  rag:
+    # 与 PostgreSQL rag_chunk.embedding 维度一致；切换 text-embedding-3 等模型时须同步改库或 Flyway 新版本
+    embedding-dimension: 384
+    ingest-exchange: rag.topic
+    ingest-routing-key: ingest.document
+    ingest-queue: ingest.document.q
+    # 嵌入：mock | openai-compatible（POST {base-url}/embeddings）
+    embedding:
+      provider: mock
+      base-url: https://api.openai.com/v1
+      api-key: ${RAG_EMBEDDING_API_KEY:}
+      model: text-embedding-3-small
+      # 若使用 text-embedding-3-* 且需与上方 embedding-dimension 一致，可设置与维度相同的 dimensions（例如 384）
+      # dimensions: 384
+      connect-timeout-ms: 10000
+      read-timeout-ms: 60000
+    # 对话：mock | openai-compatible（POST {base-url}/chat/completions）
+    llm:
+      provider: mock
+      base-url: https://api.openai.com/v1
+      api-key: ${RAG_LLM_API_KEY:}
+      model: gpt-4o-mini
+      temperature: 0.3
+      max-tokens: 2048
+      connect-timeout-ms: 10000
+      read-timeout-ms: 120000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

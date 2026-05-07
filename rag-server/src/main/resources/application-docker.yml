@@ -1,0 +1,25 @@
+# 与根目录 docker-compose 联调时使用：java -jar ... --spring.profiles.active=docker
+#
+# 真模型（OpenAI 兼容）：在 compose 中为 rag-app 设置环境变量 RAG_EMBEDDING_API_KEY、RAG_LLM_API_KEY，
+# 并在下方 spring 段增加（示例）：
+#   spring.config.additional-location 或直接用环境变量 SPRING_APPLICATION_JSON 覆盖
+# 推荐做法：在 docker-compose 的 rag-app.environment 增加：
+#   RAG_EMBEDDING_API_KEY: sk-...
+#   RAG_LLM_API_KEY: sk-...
+#   SPRING_APPLICATION_JSON: '{"app":{"rag":{"embedding":{"provider":"openai-compatible"},"llm":{"provider":"openai-compatible"}}}}}'
+# 注意：embedding 输出维度须与 PG vector(384) 一致，text-embedding-3-small 可配 dimensions:384 与 app.rag.embedding-dimension 对齐。
+spring:
+  datasource:
+    url: jdbc:mysql://mysql:3306/rag?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8
+  data:
+    redis:
+      host: redis
+  rabbitmq:
+    host: rabbitmq
+
+app:
+  datasource:
+    postgres:
+      jdbc-url: jdbc:postgresql://postgres:5432/rag
+  minio:
+    endpoint: http://minio:9000
