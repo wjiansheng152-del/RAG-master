@@ -1,8 +1,10 @@
 package com.wjs.rag.infrastructure.llm;
 
+import com.wjs.rag.application.llm.ChatTurn;
 import com.wjs.rag.application.llm.LlmClient;
 import com.wjs.rag.application.rag.SearchHitRow;
 import java.util.List;
+import java.util.function.Consumer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +14,31 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(prefix = "app.rag.llm", name = "provider", havingValue = "mock", matchIfMissing = true)
 public class MockLlmClient implements LlmClient {
+
+    @Override
+    public String streamAnswerWithHistory(
+            String question,
+            List<SearchHitRow> contextChunks,
+            List<ChatTurn> history,
+            Consumer<String> onDelta) {
+        String full = answerWithHistory(question, contextChunks, history);
+        if (onDelta != null && full != null) {
+            int step = 12;
+            for (int i = 0; i < full.length(); i += step) {
+                onDelta.accept(full.substring(i, Math.min(i + step, full.length())));
+            }
+        }
+        return full;
+    }
+
+    @Override
+    public String answerWithHistory(String question, List<SearchHitRow> contextChunks, List<ChatTurn> history) {
+        String base = answer(question, contextChunks);
+        if (history == null || history.isEmpty()) {
+            return base;
+        }
+        return base + "\n（Mock：已附带 " + history.size() + " 条历史轮次）";
+    }
 
     @Override
     public String answer(String question, List<SearchHitRow> contextChunks) {
@@ -28,5 +55,10 @@ public class MockLlmClient implements LlmClient {
             sb.append(n++).append(". ").append(excerpt.replace("\n", " ")).append("\n");
         }
         return sb.toString().trim();
+    }
+
+    @Override
+    public String completeDirect(String userMessage) {
+        return "【Mock 直连】收到：" + (userMessage == null ? "" : userMessage);
     }
 }

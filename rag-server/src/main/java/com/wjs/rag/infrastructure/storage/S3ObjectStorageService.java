@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
@@ -38,6 +39,20 @@ public class S3ObjectStorageService {
     public byte[] getBytes(String key) throws IOException {
         try (InputStream in = get(key)) {
             return in.readAllBytes();
+        }
+    }
+
+    /** 永久删除对象（文档删除时调用；对象不存在时忽略）。 */
+    public void delete(String key) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        try {
+            DeleteObjectRequest req =
+                    DeleteObjectRequest.builder().bucket(props.getBucket()).key(key).build();
+            s3Client.deleteObject(req);
+        } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException ignored) {
+            // 对象可能已被手工清理，不阻断后续 DB 状态更新
         }
     }
 }

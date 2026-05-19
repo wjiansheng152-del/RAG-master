@@ -1,0 +1,29 @@
+# DeepSeek 联调：与官方 OpenAI 兼容格式一致，base_url 使用 https://api.deepseek.com（见官方文档）
+# 使用方式（勿将密钥写入仓库）：
+#   set DEEPSEEK_API_KEY=sk-xxxx
+#   java -jar rag-server.jar --spring.profiles.active=docker,deepseek
+# 或本地仅测 DeepSeek（需本机 MySQL/Redis 等仍可用，或再叠其它 profile）
+#   java -jar rag-server.jar --spring.profiles.active=deepseek
+spring:
+  config:
+    activate:
+      on-profile: deepseek
+
+app:
+  rag:
+    # 嵌入仍用 mock，先单独跑通对话网关
+    embedding:
+      provider: mock
+    llm:
+      provider: openai-compatible
+      # 官方要求：无 /v1 后缀，与 curl https://api.deepseek.com/chat/completions 一致
+      base-url: https://api.deepseek.com
+      api-key: ${DEEPSEEK_API_KEY:}
+      # 官方当前推荐：deepseek-v4-flash / deepseek-v4-pro（详见 https://api-docs.deepseek.com/ ）
+      model: deepseek-v4-flash
+      temperature: 0.3
+      max-tokens: 2048
+      connect-timeout-ms: 15000
+      read-timeout-ms: 120000
+      # 启动后自动发一条最小对话；日志出现「大模型连通性检测成功」即表示 API Key 与网络正常
+      verify-on-startup: true

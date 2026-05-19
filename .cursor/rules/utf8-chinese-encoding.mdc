@@ -1,0 +1,62 @@
+---
+description: 含中文源码/文档须 UTF-8 无 BOM；禁止 PowerShell 默认编码写文件；ChatView 走生成脚本
+globs: rag-web/**/*.{vue,js,ts},docs/**/*.md,rag-server/**/*.java
+alwaysApply: false
+---
+
+# 中文文件 UTF-8 编码（防乱码）
+
+本项目在 Windows 上曾出现：写入后中文变成 `????` 或 ``，根因是**非 UTF-8 写盘**（尤其 PowerShell 默认编码）。
+
+## 写入时必须遵守
+
+1. **编码**：一律 **UTF-8，无 BOM**。
+2. **禁止**用 PowerShell 直接写含中文的文件：
+   - 不要用 `Set-Content`、`Out-File`（默认常非 UTF-8）
+   - 不要用未指定 `-Encoding utf8` 的重定向 `>`
+3. **优先**用编辑器/工具的原子写入；大段中文用 **Node** 写盘（见下）。
+4. **改完后自检**：文件中不得出现连续 `????`；关键文案应与意图一致（如「新建对话」而非乱码）。
+
+## 按文件类型的推荐做法
+
+| 场景 | 做法 |
+|------|------|
+| 一般 `rag-web` 的 `.vue` / `.js` | 小范围用 **StrReplace**；含大量中文时一次性 **Write** 整文件，写后读回核对前几处中文 |
+| `rag-web/src/views/ChatView.vue` | **不要**手改大段模板中文。改文案 → 编辑 `rag-web/scripts/chatview-i18n.json`（可用 `\uXXXX`）→ 执行生成脚本 |
+| `docs/**/*.md`、`rag-server` 中文注释 | Write/StrReplace 后同样检查是否出现 `????` |
+| 必须用 Shell 写文件 | 使用 Node：`require('fs').writeFileSync(path, content, 'utf8')`，勿用 PowerShell 字符串写中文 |
+
+## ChatView 修复/再生（已乱码时）
+
+在 `rag-web` 目录执行：
+
+```bash
+node scripts/build-chatview.mjs
+```
+
+- 文案源：`rag-web/scripts/chatview-i18n.json`（JSON 内可用 `\u65b0\u5efa` 等形式，避免脚本源文件编码问题）
+- 输出：`rag-web/src/views/ChatView.vue`
+
+新增 UI 文案时：在 `chatview-i18n.json` 增加键值 → 在 `build-chatview.mjs` 模板中引用 `${t.xxx}` → 再运行上述命令。
+
+## 快速验证（可选）
+
+```bash
+node -e "const fs=require('fs');const p='rag-web/src/views/ChatView.vue';const s=fs.readFileSync(p,'utf8');if(/\\?{4,}/.test(s)||!s.includes('\u65b0\u5efa\u5bf9\u8bdd'))process.exit(1);console.log('ok')"
+```
+
+（将路径与期望关键字按实际文件调整。）
+
+## 反例
+
+```powershell
+# BAD：易把中文写成 ????
+Set-Content -Path ChatView.vue -Value $content
+"新建对话" | Out-File chat.txt
+```
+
+```javascript
+// GOOD：Node 明确 utf8
+import { writeFileSync } from 'fs'
+writeFileSync('path/to/file.vue', content, 'utf8')
+```

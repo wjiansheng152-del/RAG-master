@@ -45,6 +45,18 @@ public class IngestListener {
     private void handle(IngestMessage msg) throws Exception {
         DocumentEntity doc =
                 documentRepository.findById(msg.documentId()).orElseThrow(() -> new IllegalArgumentException("文档不存在"));
+        if (doc.getStatus() == DocumentStatus.DELETED) {
+            log.info("文档已删除，跳过入库: {}", msg.documentId());
+            return;
+        }
+        if (msg.docVersion() != doc.getDocVersion()) {
+            log.info(
+                    "跳过过期入库消息 documentId={} msgVersion={} currentVersion={}",
+                    msg.documentId(),
+                    msg.docVersion(),
+                    doc.getDocVersion());
+            return;
+        }
         if (doc.getStatus() == DocumentStatus.INDEXED) {
             log.info("文档已索引，跳过: {}", msg.documentId());
             return;
@@ -58,8 +70,12 @@ public class IngestListener {
         byte[] bytes = objectStorageService.getBytes(msg.objectKey());
         String plain = textExtractor.extract(doc.getContentType(), doc.getFilename(), bytes);
         List<String> pieces = chunkSplitter.split(plain);
+        if (pieces.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "未能从文档中提取有效文本（可能为空文件、扫描版 PDF 或不受支持的编码）: " + doc.getFilename());
+        }
 
-        pgChunkRepository.deleteByDoc(tenantId, docUuid, doc.getDocVersion());
+        pgChunkRepository.deleteAllByDoc(tenantId, docUuid);
 
         Map<String, Object> baseMeta = new HashMap<>();
         baseMeta.put("dept", doc.getDept());
@@ -90,9 +106,13 @@ public class IngestListener {
     }
 
     private void markFailed(String documentId) {
-        documentRepository.findById(documentId).ifPresent(d -> {
-            d.setStatus(DocumentStatus.FAILED);
-            documentRepository.save(d);
-        });
+        documentRepository
+                .findById(documentId)
+                .ifPresentOrElse(
+                        d -> {
+                            d.setStatus(DocumentStatus.FAILED);
+                            documentRepository.save(d);
+                        },
+                        () -> log.warn("入库失败且无法更新状态（文档可能尚未提交或 id 无效）: {}", documentId));
     }
 }

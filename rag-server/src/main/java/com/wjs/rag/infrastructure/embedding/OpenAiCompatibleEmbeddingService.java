@@ -62,7 +62,7 @@ public class OpenAiCompatibleEmbeddingService implements EmbeddingService {
             JsonNode root = objectMapper.readTree(json);
             JsonNode arr = root.path("data").path(0).path("embedding");
             if (!arr.isArray() || arr.isEmpty()) {
-                throw new IllegalStateException("嵌入响应缺少 data[0].embedding 数组: " + truncate(json));
+                throw new IllegalStateException("嵌入响应缺少 data[0].embedding 数组: " + truncate(json, 2000));
             }
             int dim = ragProperties.getEmbeddingDimension();
             float[] v = new float[dim];

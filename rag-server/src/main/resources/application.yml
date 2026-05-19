@@ -69,7 +69,9 @@ app:
       # dimensions: 384
       connect-timeout-ms: 10000
       read-timeout-ms: 60000
-    # 对话：mock | openai-compatible（POST {base-url}/chat/completions）
+    # 对话：mock | openai-compatible（实际请求 URL = base-url + /chat/completions）
+    # OpenAI：base-url 一般为 https://api.openai.com/v1
+    # DeepSeek：base-url 须为 https://api.deepseek.com（官方无 /v1 前缀，见 application-deepseek.yml）
     llm:
       provider: mock
       base-url: https://api.openai.com/v1
@@ -79,6 +81,8 @@ app:
       max-tokens: 2048
       connect-timeout-ms: 10000
       read-timeout-ms: 120000
+      # 为 true 时启动后自动校验一次对话接口（需 provider=openai-compatible 且 api-key 有效）
+      verify-on-startup: false
 
 management:
   endpoints:

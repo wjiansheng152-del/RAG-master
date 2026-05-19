@@ -44,6 +44,11 @@ public class PgChunkRepository {
                 docVersion);
     }
 
+    /** 删除某文档下所有版本的向量块（文档永久删除时调用）。 */
+    public void deleteAllByDoc(long tenantId, UUID docId) {
+        jdbc.update("DELETE FROM rag_chunk WHERE tenant_id = ? AND doc_id = ?", tenantId, docId);
+    }
+
     public void insertChunk(
             UUID id,
             long tenantId,
@@ -70,31 +75,57 @@ public class PgChunkRepository {
     }
 
     public List<SearchHitRow> searchVector(long tenantId, String userDept, float[] query, int limit) {
+        return searchVector(tenantId, userDept, null, query, limit);
+    }
+
+    public List<SearchHitRow> searchFts(long tenantId, String userDept, String question, int limit) {
+        return searchFts(tenantId, userDept, null, question, limit);
+    }
+
+    /**
+     * 向量检索；{@code docIds} 非空时仅搜索指定文档下的 chunk（会话绑定文档）。
+     */
+    public List<SearchHitRow> searchVector(
+            long tenantId, String userDept, List<UUID> docIds, float[] query, int limit) {
         PGvector qv = new PGvector(query);
+        String docClause = buildDocIdInClause(docIds);
         String sql =
                 """
                 SELECT id, content, metadata
                 FROM rag_chunk
                 WHERE tenant_id = ?
                   AND (COALESCE(metadata->>'dept','ALL') = 'ALL' OR metadata->>'dept' = ?)
+                """
+                + docClause
+                + """
                 ORDER BY embedding <=> ?::vector
                 LIMIT ?
                 """;
         List<Map<String, Object>> rows =
-                jdbc.query(sql, ps -> {
-                    ps.setLong(1, tenantId);
-                    ps.setString(2, userDept);
-                    ps.setObject(3, qv);
-                    ps.setInt(4, limit);
-                }, chunkRowMapper());
+                jdbc.query(
+                        sql,
+                        ps -> {
+                            int i = 1;
+                            ps.setLong(i++, tenantId);
+                            ps.setString(i++, userDept);
+                            i = bindDocIds(ps, i, docIds);
+                            ps.setObject(i++, qv);
+                            ps.setInt(i, limit);
+                        },
+                        chunkRowMapper());
         return withRank(rows);
     }
 
-    public List<SearchHitRow> searchFts(long tenantId, String userDept, String question, int limit) {
+    /**
+     * 全文检索；{@code docIds} 非空时仅搜索指定文档下的 chunk。
+     */
+    public List<SearchHitRow> searchFts(
+            long tenantId, String userDept, List<UUID> docIds, String question, int limit) {
         String q = sanitizeTsQuery(question);
         if (q.isBlank()) {
             return List.of();
         }
+        String docClause = buildDocIdInClause(docIds);
         String sql =
                 """
                 SELECT id, content, metadata
@@ -102,18 +133,47 @@ public class PgChunkRepository {
                 WHERE tenant_id = ?
                   AND tsv @@ plainto_tsquery('simple', ?)
                   AND (COALESCE(metadata->>'dept','ALL') = 'ALL' OR metadata->>'dept' = ?)
+                """
+                + docClause
+                + """
                 ORDER BY ts_rank_cd(tsv, plainto_tsquery('simple', ?)) DESC
                 LIMIT ?
                 """;
         List<Map<String, Object>> rows =
-                jdbc.query(sql, ps -> {
-                    ps.setLong(1, tenantId);
-                    ps.setString(2, q);
-                    ps.setString(3, userDept);
-                    ps.setString(4, q);
-                    ps.setInt(5, limit);
-                }, chunkRowMapper());
+                jdbc.query(
+                        sql,
+                        ps -> {
+                            int i = 1;
+                            ps.setLong(i++, tenantId);
+                            ps.setString(i++, q);
+                            ps.setString(i++, userDept);
+                            i = bindDocIds(ps, i, docIds);
+                            ps.setString(i++, q);
+                            ps.setInt(i, limit);
+                        },
+                        chunkRowMapper());
         return withRank(rows);
+    }
+
+    /** 生成 {@code AND doc_id IN (?,?,...)}；docIds 为空则不追加条件。 */
+    private static String buildDocIdInClause(List<UUID> docIds) {
+        if (docIds == null || docIds.isEmpty()) {
+            return "";
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(docIds.size(), "?"));
+        return " AND doc_id IN (" + placeholders + ") ";
+    }
+
+    private static int bindDocIds(java.sql.PreparedStatement ps, int startIndex, List<UUID> docIds)
+            throws java.sql.SQLException {
+        if (docIds == null || docIds.isEmpty()) {
+            return startIndex;
+        }
+        int i = startIndex;
+        for (UUID id : docIds) {
+            ps.setObject(i++, id);
+        }
+        return i;
     }
 
     private RowMapper<Map<String, Object>> chunkRowMapper() {

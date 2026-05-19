@@ -1,4 +1,4 @@
-# 本项目独立 Compose 栈：项目名 rag-assistant；容器名 rag-assistant-*；主机端口专用段（避免与其他栈冲突）：
+# 产品名 rag-knowledge-base；Compose 项目名 rag-assistant（容器/卷前缀，与产品名并存）；主机端口专用段：
 #   API http://localhost:18080  MySQL localhost:13306  PG localhost:15432  Redis localhost:16379
 #   AMQP localhost:25672  Rabbit 管理台 http://localhost:25673  MinIO http://localhost:19000 控制台 http://localhost:19001
 # 容器内互访仍用服务名 mysql:3306、redis:6379 等，勿改 application-docker.yml。
@@ -6,6 +6,7 @@
 # 2) docker compose pull mysql postgres redis rabbitmq minio
 # 3) docker compose build rag-app && docker compose up -d
 # 可选：环境变量 RAG_JAR_PATH 覆盖 jar 路径（默认见 rag-app.volumes）
+# DeepSeek 等密钥：写在项目根目录 .env（勿提交），rag-app 通过 env_file 注入；详见 .env 内说明。
 name: rag-assistant
 
 networks:
@@ -86,6 +87,7 @@ services:
       - rag_net
 
   # Spring Boot：薄镜像 + 挂载宿主机 target 下已打包的 jar（不在容器内 Maven 构建）
+  # 密钥与 profile 放在项目根目录 .env（已 gitignore），见该文件内中文说明。
   rag-app:
     build:
       context: ./rag-server
@@ -93,8 +95,13 @@ services:
     image: rag-assistant-rag-app:local
     pull_policy: never
     container_name: rag-assistant-app
+    env_file:
+      - .env
     environment:
-      SPRING_PROFILES_ACTIVE: docker
+      # 从根目录 .env 读取；未设置时默认仅 docker 栈，不含 DeepSeek
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      # 与 application-deepseek.yml 中 ${DEEPSEEK_API_KEY:} 对应，填在根目录 .env 的 DEEPSEEK_API_KEY=
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     volumes:
       # 与 rag-server/pom.xml 中 artifactId+version 一致；改版本时请同步此处或设置 RAG_JAR_PATH
       - ${RAG_JAR_PATH:-./rag-server/target/rag-server-0.0.1-SNAPSHOT.jar}:/app/app.jar:ro

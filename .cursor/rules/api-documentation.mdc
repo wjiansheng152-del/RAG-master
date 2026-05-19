@@ -1,0 +1,91 @@
+---
+description: 后端 API 文档维护——初始化与每次改接口时同步更新，按服务分类，含完整 URL 与测试示例
+globs: rag-server/**/*.java,docs/api/**
+alwaysApply: false
+---
+
+# API 文档维护
+
+## 何时必须更新
+
+1. **项目初始化 / 新服务上线**：在 `docs/api/` 下为该服务新增或补齐 API 文档。
+2. **每次修改后端接口**：路径、方法、请求/响应体、鉴权、状态码、环境端口等任一变更，**同一 PR/任务内**同步改文档，不得只改代码不写文档。
+
+## 文档位置与分类
+
+- 根目录：`docs/api/`
+- **按服务/模块分文件**，例如：
+  - `docs/api/rag-server.md` — Spring Boot `rag-server`
+  - 未来若有 `frontend-bff`、`worker` 等，各建 `docs/api/<服务名>.md`
+- 可选：`docs/api/README.md` 作为索引，列出各服务文档链接与默认 Base URL。
+
+## 每条接口必须写清
+
+对每个端点至少包含：
+
+| 项 | 要求 |
+|----|------|
+| 功能说明 | 中文一句话 + 典型场景 |
+| HTTP 方法 | GET / POST / PUT / DELETE 等 |
+| **完整 URL** | 含协议、主机、端口、路径，禁止只写 `/api/...` |
+| 鉴权 | 是否需要 JWT、`Authorization: Bearer <token>` 如何获取 |
+| 请求 | Content-Type、Query、Body 字段（类型 + 是否必填 + 示例 JSON） |
+| 响应 | 成功/失败结构、`code`/`message`/`data` 含义 |
+| 测试方法 | 可复制执行的 **curl** 或 PowerShell `Invoke-RestMethod` 示例 |
+
+## Base URL 约定（本项目）
+
+文档中写两套地址，并注明场景：
+
+| 环境 | Base URL |
+|------|----------|
+| 本地 IDEA / `mvn spring-boot:run` | `http://localhost:8080` |
+| Docker Compose（`rag-app`） | `http://localhost:18080` |
+
+路径以 Controller 为准，统一前缀一般为 `/api/v1/...`。
+
+## 文档条目模板（复制使用）
+
+```markdown
+### POST 功能名称
+
+- **说明**：……
+- **URL**：`http://localhost:8080/api/v1/xxx/yyy`（Docker：`http://localhost:18080/api/v1/xxx/yyy`）
+- **鉴权**：需要 / 不需要 Bearer JWT
+- **请求体**（`application/json`）：
+
+```json
+{ "field": "示例值" }
+```
+
+- **成功响应**（200）：
+
+```json
+{ "code": 0, "message": "ok", "data": { } }
+```
+
+- **测试**：
+
+```bash
+curl -s -X POST "http://localhost:8080/api/v1/xxx/yyy" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -d '{"field":"示例值"}'
+```
+```
+
+`multipart/form-data` 接口需给出 `-F` 字段示例；需先登录的，在同文件或索引中写明登录接口与取 token 步骤。
+
+## 与代码保持一致
+
+- 以 `*Controller.java` 的 `@RequestMapping`、`@*Mapping` 及 DTO 为准核对文档。
+- 新增、删除、重命名接口时，同步增删改文档对应章节。
+- 完成代码修改后自检：**文档中的 URL、方法、字段名与当前代码一致**。
+
+## Agent 执行清单
+
+修改 `rag-server` 中 `api` 包或相关 DTO/鉴权逻辑时：
+
+1. 打开或创建 `docs/api/rag-server.md`（或对应服务文件）。
+2. 按上表更新受影响接口；无文档则按模板补全全部现有端点。
+3. 在回复中简要说明更新了哪些接口文档。

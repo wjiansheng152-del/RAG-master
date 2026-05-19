@@ -7,5 +7,7 @@ public enum DocumentStatus {
     PENDING,
     INDEXING,
     INDEXED,
-    FAILED
+    FAILED,
+    /** 已从对象存储与向量库清除，保留元数据供会话引用提示。 */
+    DELETED
 }

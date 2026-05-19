@@ -13,11 +13,11 @@
     <groupId>com.wjs.rag</groupId>
     <artifactId>rag-server</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>rag-server</name>
-    <description>RAG 最小链路：上传、索引、检索、回答</description>
+    <name>rag-knowledge-base</name>
+    <description>通用RAG知识库问答系统（rag-server 后端）</description>
 
     <properties>
-        <java.version>17</java.version>
+        <java.version>21</java.version>
         <!-- 与 spring-boot-dependencies 对齐；annotationProcessorPaths 需显式版本 -->
         <lombok.version>1.18.34</lombok.version>
     </properties>

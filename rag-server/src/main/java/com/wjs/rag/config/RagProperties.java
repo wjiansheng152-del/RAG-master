@@ -77,5 +77,11 @@ public class RagProperties {
         private int connectTimeoutMs = 10_000;
 
         private int readTimeoutMs = 120_000;
+
+        /**
+         * 是否在应用启动完成后立即发送一条极小对话，用于校验 {@code base-url} 与 {@code api-key} 是否可用
+         * （例如对接 DeepSeek 时先跑通鉴权）。生产环境建议保持 false，仅在联调时开启。
+         */
+        private boolean verifyOnStartup = false;
     }
 }
